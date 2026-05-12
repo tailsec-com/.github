@@ -1,0 +1,41 @@
+# .github/workflows/reusable-scan.yml  
+name: Reusable Security Scan
+
+on:
+  workflow_call:
+    inputs:
+      scanner:
+        type: string
+        required: true
+        description: Which scanner to use (k8s, terraform, docker, etc.)
+      path:
+        type: string
+        default: "."
+      fail_on_severity:
+        type: string
+        default: critical
+        options: [critical, high, medium, low, none]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install scanner
+        run: npm install -g @tailsec/scan-${{ inputs.scanner }}
+      - name: Run security scan
+        run: npx tailsec-scan-${{ inputs.scanner }} ${{ inputs.path }} --format sarif > results.sarif
+      - name: Upload results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: results.sarif
+      - name: Fail on severity
+        if: ${{ inputs.fail_on_severity != 'none' }}
+        run: |
+          CRITICAL=$(grep -c '"level":"error"' results.sarif || echo 0)
+          if [ $CRITICAL -gt 0 ]; then exit 1; fi

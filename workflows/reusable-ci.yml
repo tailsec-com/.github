@@ -1,0 +1,39 @@
+# .github/workflows/reusable-ci.yml
+name: Reusable CI
+
+on:
+  workflow_call:
+    inputs:
+      package_manager:
+        type: string
+        default: npm
+        options: [npm, yarn, bun, pnpm]
+      node_version:
+        type: string
+        default: "20"
+      test_timeout:
+        type: number
+        default: 120
+      skip_tests:
+        type: boolean
+        default: false
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js ${{ inputs.node_version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ inputs.package_manager }}
+      - name: Install dependencies
+        run: |
+          ${{ inputs.package_manager == 'bun' && 'curl -fsSL https://bun.sh/install | bash' || '' }}
+          ${{ inputs.package_manager }}/install.sh || ${{ inputs.package_manager }} install
+      - name: Type check
+        run: ${{ inputs.package_manager }} run typecheck
+      - name: Run tests
+        if: ${{ !inputs.skip_tests }}
+        run: ${{ inputs.package_manager }} test
